@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
@@ -20,6 +20,7 @@ from app.models.entities import (
     VerificationRequest,
 )
 from app.schemas.schemas import (
+    AdminActivityLogOut,
     AdminUserStatusIn,
     BusRouteCreate,
     BusRouteOut,
@@ -377,9 +378,15 @@ def admin_resolve_sos(
     return inc
 
 
-@router.get("/logs")
+@router.get("/logs", response_model=list[AdminActivityLogOut])
 def admin_activity_logs(
+    action: str | None = Query(default=None, description="Optional exact action filter"),
+    limit: int = Query(default=100, ge=1, le=500),
     current_user: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ):
-    return db.query(AdminActivityLog).order_by(AdminActivityLog.created_at.desc()).limit(100).all()
+    """List recent admin governance audit log entries with optional action filtering."""
+    query = db.query(AdminActivityLog)
+    if action:
+        query = query.filter(AdminActivityLog.action == action.strip())
+    return query.order_by(AdminActivityLog.created_at.desc()).limit(limit).all()

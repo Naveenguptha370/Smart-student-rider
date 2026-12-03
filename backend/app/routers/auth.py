@@ -10,7 +10,14 @@ from app.core.security import (
     verify_password,
 )
 from app.models.entities import RiderProfile, StudentProfile, User, VerificationRequest
-from app.schemas.schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from app.schemas.schemas import (
+    AccountDeactivateRequest,
+    LoginRequest,
+    PasswordChangeRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserOut,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -98,3 +105,43 @@ def login_user(payload: LoginRequest, db: Session = Depends(get_db)):
 def get_me(current_user: User = Depends(get_current_user)):
     """Return the authenticated user's basic profile."""
     return current_user
+
+
+@router.put("/password", dependencies=[Depends(limit_auth_requests)])
+def change_password(
+    payload: PasswordChangeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Allow an authenticated user to rotate their password after verifying the current one."""
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect.",
+        )
+    if payload.current_password == payload.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must differ from current password.",
+        )
+
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "Password updated successfully."}
+
+
+@router.post("/deactivate", dependencies=[Depends(limit_auth_requests)])
+def deactivate_account(
+    payload: AccountDeactivateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Allow a user to deactivate their own account after password confirmation."""
+    if not verify_password(payload.password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid password confirmation.",
+        )
+    current_user.is_active = False
+    db.commit()
+    return {"message": "Account deactivated.", "is_active": False}
