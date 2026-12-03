@@ -21,6 +21,15 @@ from app.schemas.schemas import (
 router = APIRouter(prefix="/api/vehicles", tags=["Vehicles"])
 
 
+def _validate_vehicle_capacity(vehicle_type: str, seating_capacity: int) -> None:
+    """Enforce realistic passenger capacity limits by vehicle category."""
+    if vehicle_type in ("bike", "scooter") and seating_capacity > 2:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Two-wheelers can have at most 2 seats (1 pillion passenger).",
+        )
+
+
 @router.post("", response_model=VehicleOut, status_code=status.HTTP_201_CREATED)
 def create_vehicle(
     payload: VehicleCreate,
@@ -40,11 +49,7 @@ def create_vehicle(
             detail="A vehicle with this registration number is already registered.",
         )
 
-    if payload.vehicle_type in ("bike", "scooter") and payload.seating_capacity > 2:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Two-wheelers can have at most 2 seats (1 pillion passenger).",
-        )
+    _validate_vehicle_capacity(payload.vehicle_type, payload.seating_capacity)
 
     vehicle = Vehicle(
         rider_id=rider.id,
@@ -106,6 +111,7 @@ def update_vehicle(
     if payload.color is not None:
         vehicle.color = payload.color.strip()
     if payload.seating_capacity is not None:
+        _validate_vehicle_capacity(vehicle.vehicle_type, payload.seating_capacity)
         vehicle.seating_capacity = payload.seating_capacity
     if payload.is_active is not None:
         vehicle.is_active = payload.is_active

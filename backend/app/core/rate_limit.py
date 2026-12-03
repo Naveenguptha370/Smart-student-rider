@@ -6,15 +6,27 @@ from fastapi import HTTPException, Request, status
 class SlidingWindowRateLimiter:
     """In-memory sliding window rate limiter for sensitive endpoints (login, OTP, SOS)."""
 
-    def __init__(self, max_requests: int = 20, window_seconds: int = 60):
+    def __init__(self, max_requests: int = 20, window_seconds: int = 60, max_tracked_keys: int = 4096):
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.max_tracked_keys = max_tracked_keys
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def _prune_stale_keys(self, cutoff: float) -> None:
+        """Drop expired client buckets so long-running processes do not retain stale keys."""
+        stale_keys = [
+            k for k, dq in self._hits.items()
+            if not dq or dq[-1] < cutoff
+        ]
+        for k in stale_keys:
+            del self._hits[k]
 
     def check(self, key: str) -> None:
         now = time.monotonic()
-        bucket = self._hits[key]
         cutoff = now - self.window_seconds
+        if len(self._hits) >= self.max_tracked_keys and key not in self._hits:
+            self._prune_stale_keys(cutoff)
+        bucket = self._hits[key]
         while bucket and bucket[0] < cutoff:
             bucket.popleft()
         if len(bucket) >= self.max_requests:

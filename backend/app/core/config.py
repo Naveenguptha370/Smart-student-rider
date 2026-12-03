@@ -53,6 +53,19 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
+    def validate_runtime_security(self) -> None:
+        """Fail fast outside dev/test environments if JWT_SECRET_KEY uses an insecure default."""
+        env = self.APP_ENV.strip().lower()
+        if env in ("development", "dev", "test"):
+            return
+        weak_prefixes = ("dev-only", "change_me", "replace")
+        key = self.JWT_SECRET_KEY.strip()
+        if len(key) < 32 or key.lower().startswith(weak_prefixes):
+            raise ValueError(
+                "Insecure JWT_SECRET_KEY configured for non-development APP_ENV. "
+                "Set a strong 32+ character random secret in backend/.env."
+            )
+
     @property
     def sqlalchemy_database_url(self) -> str:
         if self.DATABASE_URL_OVERRIDE:

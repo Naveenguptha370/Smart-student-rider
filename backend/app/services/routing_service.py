@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 import logging
+import time
 from typing import Literal
 import httpx
 
@@ -8,8 +10,34 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# In-memory cache keyed by (profile, rounded coordinates) to respect OSRM rate limits
-_ROUTE_GEOMETRY_CACHE: dict[str, dict] = {}
+# Bounded LRU + TTL cache keyed by (profile, rounded coordinates) to respect OSRM rate limits
+_MAX_CACHE_ENTRIES = 512
+_CACHE_TTL_SECONDS = 1800
+_ROUTE_GEOMETRY_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+
+
+def clear_route_cache() -> None:
+    """Clear the in-memory OSRM route geometry cache."""
+    _ROUTE_GEOMETRY_CACHE.clear()
+
+
+def _get_cached_route(key: str) -> dict | None:
+    entry = _ROUTE_GEOMETRY_CACHE.get(key)
+    if entry is None:
+        return None
+    stored_at, value = entry
+    if (time.monotonic() - stored_at) > _CACHE_TTL_SECONDS:
+        del _ROUTE_GEOMETRY_CACHE[key]
+        return None
+    _ROUTE_GEOMETRY_CACHE.move_to_end(key)
+    return value
+
+
+def _set_cached_route(key: str, value: dict) -> None:
+    _ROUTE_GEOMETRY_CACHE[key] = (time.monotonic(), value)
+    _ROUTE_GEOMETRY_CACHE.move_to_end(key)
+    while len(_ROUTE_GEOMETRY_CACHE) > _MAX_CACHE_ENTRIES:
+        _ROUTE_GEOMETRY_CACHE.popitem(last=False)
 
 
 def _cache_key(waypoints: list[tuple[float, float]], profile: str) -> str:
@@ -35,8 +63,9 @@ def get_road_route(
         }
 
     key = _cache_key(waypoints, profile)
-    if key in _ROUTE_GEOMETRY_CACHE:
-        return _ROUTE_GEOMETRY_CACHE[key]
+    cached = _get_cached_route(key)
+    if cached is not None:
+        return cached
 
     settings = get_settings()
     base_url = (settings.OSRM_BASE_URL or "https://router.project-osrm.org").rstrip("/")
@@ -61,7 +90,7 @@ def get_road_route(
                         "duration_minutes": dur_min,
                         "geometry_source": f"OSRM_OSM_{osrm_profile.upper()}",
                     }
-                    _ROUTE_GEOMETRY_CACHE[key] = result
+                    _set_cached_route(key, result)
                     return result
     except Exception as exc:
         logger.debug("OSRM routing unavailable (%s); using waypoint fallback.", exc)
@@ -72,5 +101,5 @@ def get_road_route(
         "duration_minutes": None,
         "geometry_source": "WAYPOINT_FALLBACK",
     }
-    _ROUTE_GEOMETRY_CACHE[key] = fallback
+    _set_cached_route(key, fallback)
     return fallback

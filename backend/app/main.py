@@ -30,6 +30,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.validate_runtime_security()
     # Ensure ORM metadata tables exist and seed initial demo data idempotently
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
