@@ -1,30 +1,32 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import AppHeader from './components/AppHeader';
 import SideNavigation from './components/SideNavigation';
 import ProtectedRoute from './components/ProtectedRoute';
+import ErrorBoundary from './components/ErrorBoundary';
+import { LoadingState } from './components/StateViews';
 
-import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import RegisterStudentPage from './pages/RegisterStudentPage';
-import RegisterRiderPage from './pages/RegisterRiderPage';
-import StudentDashboard from './pages/StudentDashboard';
-import RiderDashboard from './pages/RiderDashboard';
-import PublicBusMapPage from './pages/PublicBusMapPage';
-import BusRouteDetailsPage from './pages/BusRouteDetailsPage';
-import RideSearchAndMatchesPage from './pages/RideSearchAndMatchesPage';
-import RideDetailsAndTrackingPage from './pages/RideDetailsAndTrackingPage';
-import RiderRoutesPage from './pages/RiderRoutesPage';
-import VehicleManagementPage from './pages/VehicleManagementPage';
-import ProfilePage from './pages/ProfilePage';
-import RideHistoryPage from './pages/RideHistoryPage';
-import NotificationsPage from './pages/NotificationsPage';
-import SOSPage from './pages/SOSPage';
-import ReportsPage from './pages/ReportsPage';
-import AdminDashboardPage from './pages/AdminDashboardPage';
-import AdminVerificationsPage from './pages/AdminVerificationsPage';
-import AdminReportsPage from './pages/AdminReportsPage';
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterStudentPage = lazy(() => import('./pages/RegisterStudentPage'));
+const RegisterRiderPage = lazy(() => import('./pages/RegisterRiderPage'));
+const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
+const RiderDashboard = lazy(() => import('./pages/RiderDashboard'));
+const PublicBusMapPage = lazy(() => import('./pages/PublicBusMapPage'));
+const BusRouteDetailsPage = lazy(() => import('./pages/BusRouteDetailsPage'));
+const RideSearchAndMatchesPage = lazy(() => import('./pages/RideSearchAndMatchesPage'));
+const RideDetailsAndTrackingPage = lazy(() => import('./pages/RideDetailsAndTrackingPage'));
+const RiderRoutesPage = lazy(() => import('./pages/RiderRoutesPage'));
+const VehicleManagementPage = lazy(() => import('./pages/VehicleManagementPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const RideHistoryPage = lazy(() => import('./pages/RideHistoryPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const SOSPage = lazy(() => import('./pages/SOSPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
+const AdminVerificationsPage = lazy(() => import('./pages/AdminVerificationsPage'));
+const AdminReportsPage = lazy(() => import('./pages/AdminReportsPage'));
 
 function AppShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -47,7 +49,11 @@ function AppShell() {
             />
           </div>
           <main className="flex-1">
-            <LandingPage />
+            <ErrorBoundary>
+              <Suspense fallback={<div className="mx-auto max-w-5xl p-6"><LoadingState rows={4} label="Loading home view..." /></div>}>
+                <LandingPage />
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </>
       ) : (
@@ -58,7 +64,9 @@ function AppShell() {
           />
 
           <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-            <Routes>
+            <ErrorBoundary>
+              <Suspense fallback={<LoadingState rows={4} label="Loading page..." />}>
+                <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register/student" element={<RegisterStudentPage />} />
               <Route path="/register/rider" element={<RegisterRiderPage />} />
@@ -170,8 +178,10 @@ function AppShell() {
                   </ProtectedRoute>
                 }
               />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+                <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
       )}
